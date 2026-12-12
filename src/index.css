@@ -1,0 +1,82 @@
+@import "tailwindcss";
+@import "./styles/vortex.css";
+
+:root {
+  --font-heading: Impact, 'Anton', 'Haettenschweiler', 'Arial Narrow Bold', sans-serif;
+  --font-body: 'Space Grotesk', system-ui, sans-serif;
+  --site-bg: #0d0809;
+  --site-fg: #f5f3f2;
+  --site-soft: rgba(245, 243, 242, 0.74);
+  --site-mute: rgba(245, 243, 242, 0.5);
+  --site-line: rgba(255, 255, 255, 0.14);
+  --site-glass: rgba(18, 12, 13, 0.52);
+  --site-glass-hover: rgba(28, 18, 20, 0.68);
+  --site-input-bg: rgba(255, 255, 255, 0.04);
+  --site-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-theme='light'] {
+  --site-bg: #f5f3f2;
+  --site-fg: #151112;
+  --site-soft: rgba(21, 17, 18, 0.76);
+  --site-mute: rgba(21, 17, 18, 0.52);
+  --site-line: rgba(21, 17, 18, 0.13);
+  --site-glass: rgba(255, 255, 255, 0.74);
+  --site-glass-hover: rgba(255, 255, 255, 0.9);
+  --site-input-bg: rgba(21, 17, 18, 0.04);
+  --site-shadow: 0 24px 60px rgba(40, 18, 20, 0.14);
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--site-bg);
+  color: var(--site-fg);
+}
+
+body {
+  font-family: var(--font-body);
+  margin: 0;
+  padding: 0;
+  overflow-x: clip;
+  background-color: var(--site-bg);
+  color: var(--site-fg);
+  transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+    color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.font-heading {
+  font-family: var(--font-heading);
+}
+
+.font-subtitle {
+  font-family: 'Poppins', system-ui, sans-serif;
+}
+
+.text-stroke-heading {
+  color: transparent;
+  -webkit-text-stroke: 2px #000000;
+}
+
+.text-stroke-subtitle {
+  color: transparent;
+  -webkit-text-stroke: 0.75px #ffffff;
+}
+
+.text-stroke-body {
+  color: transparent;
+  -webkit-text-stroke: 1px #000000;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}
+
+.animate-blink {
+  animation: blink 1s step-end infinite;
+}
