@@ -4,7 +4,9 @@ import portraitPoseUrl from '../assets/portrait-pose.png';
 
 const VIDEO_SRC =
   'https://res.cloudinary.com/vswjy5nm/video/upload/Person_turning_head_left_right_9fb81dc6_1080p_1.mp4';
-const MOUSE_SENSITIVITY = 0.72;
+
+const MAX_CACHE_WIDTH = 960;
+const TARGET_FRAME_COUNT = 48;
 
 export interface BackgroundMaskFrame {
   dataUrl: string;
@@ -19,6 +21,11 @@ interface ScrubVideoProps {
   onMaskFrame?: (frame: BackgroundMaskFrame) => void;
 }
 
+interface CachedFrame {
+  time: number;
+  canvas: HTMLCanvasElement;
+}
+
 const HERO_BG_VERT = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -29,16 +36,35 @@ const HERO_BG_VERT = /* glsl */ `
 
 const HERO_BG_FRAG = /* glsl */ `
   precision highp float;
-  uniform sampler2D uVideo;
+  uniform sampler2D uFrameA;
+  uniform sampler2D uFrameB;
   uniform sampler2D uPortrait;
   uniform vec2 uViewport;
   uniform vec2 uVideoSize;
   uniform vec2 uLook;
   uniform float uLight;
   uniform float uReady;
+  uniform float uFrameMix;
   uniform float uPortraitReady;
 
   varying vec2 vUv;
+
+  vec4 keyPerson(sampler2D texSampler, vec2 uv) {
+    bool inWatermark = (uv.x > 0.865 && uv.y < 0.235);
+    vec4 tex = texture2D(texSampler, uv);
+    float redExcess = tex.r - max(tex.g, tex.b);
+
+    // Clean studio red chroma-key preserving warm orange skin tones
+    float isRedBg = smoothstep(0.47, 0.61, redExcess) * (1.0 - smoothstep(0.28, 0.42, tex.g));
+    float personMask = inWatermark ? 0.0 : (1.0 - isRedBg);
+
+    vec3 personCol = tex.rgb;
+    float edgeBand = smoothstep(0.05, 0.68, personMask) * (1.0 - smoothstep(0.68, 0.98, personMask));
+    float spill = clamp((redExcess - 0.16) * 1.4, 0.0, 1.0);
+    personCol.r = max(0.0, personCol.r - spill * edgeBand * 0.28);
+
+    return vec4(personCol, personMask);
+  }
 
   void main() {
     float vpAspect = uViewport.x / max(uViewport.y, 1.0);
@@ -74,7 +100,7 @@ const HERO_BG_FRAG = /* glsl */ `
     vec3 baseCol = mix(darkBase, lightBase, uLight);
     float baseFade = smoothstep(0.0, 0.22, vUv.y);
 
-    // Static cutout portrait layer (renders immediately on mobile/iOS & while video buffers on desktop)
+    // Static cutout portrait layer (renders immediately on mobile/iOS & while video frames warm up on desktop)
     vec3 portraitComposite = studioBg;
     if (uPortraitReady > 0.5) {
       float imgAspect = 842.0 / 867.0;
@@ -103,7 +129,7 @@ const HERO_BG_FRAG = /* glsl */ `
       return;
     }
 
-    // Cover-fit video with subtle 120fps micro-parallax so motion stays silky between video frames
+    // Cover-fit video frame with subtle 120fps micro-parallax
     float scaleX = 1.0;
     float scaleY = 1.0;
     if (vpAspect > vidAspect) {
@@ -119,21 +145,16 @@ const HERO_BG_FRAG = /* glsl */ `
 
     vec3 videoComposite = studioBg;
     if (vidUv.x >= 0.0 && vidUv.x <= 1.0 && vidUv.y >= 0.0 && vidUv.y <= 1.0) {
-      // Mask out 4-point star watermark in bottom-right of 1920x1080 source
-      bool inWatermark = (vidUv.x > 0.865 && vidUv.y < 0.235);
-      vec4 tex = texture2D(uVideo, vidUv);
-      float redExcess = tex.r - max(tex.g, tex.b);
-
-      // Clean studio red chroma-key preserving warm orange skin tones
-      float isRedBg = smoothstep(0.47, 0.61, redExcess) * (1.0 - smoothstep(0.28, 0.42, tex.g));
-      float personMask = inWatermark ? 0.0 : (1.0 - isRedBg);
-
-      vec3 personCol = tex.rgb;
-      float edgeBand = smoothstep(0.05, 0.68, personMask) * (1.0 - smoothstep(0.68, 0.98, personMask));
-      float spill = clamp((redExcess - 0.16) * 1.4, 0.0, 1.0);
-      personCol.r = max(0.0, personCol.r - spill * edgeBand * 0.28);
-
-      videoComposite = mix(studioBg, personCol, personMask);
+      vec4 pA = keyPerson(uFrameA, vidUv);
+      if (uFrameMix > 0.001) {
+        vec4 pB = keyPerson(uFrameB, vidUv);
+        float mask = mix(pA.a, pB.a, uFrameMix);
+        vec3 premul = mix(pA.rgb * pA.a, pB.rgb * pB.a, uFrameMix);
+        vec3 col = premul / max(mask, 0.001);
+        videoComposite = mix(studioBg, col, mask);
+      } else {
+        videoComposite = mix(studioBg, pA.rgb, pA.a);
+      }
     }
     videoComposite = mix(baseCol, videoComposite, mix(0.28, 1.0, baseFade));
 
@@ -142,12 +163,20 @@ const HERO_BG_FRAG = /* glsl */ `
   }
 `;
 
+function configureLinearTexture(tex: THREE.Texture) {
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.wrapS = THREE.ClampToEdgeWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.generateMipmaps = false;
+}
+
 export function ScrubVideo({theme}: ScrubVideoProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const prevXRef = useRef<number | null>(null);
-  const targetTimeRef = useRef<number>(0);
-  const smoothTimeRef = useRef<number>(0);
+  const targetNormRef = useRef<number>(0.5);
+  const smoothNormRef = useRef<number>(0.5);
   const isSeekingRef = useRef<boolean>(false);
   const targetLookRef = useRef<{x: number; y: number}>({x: 0, y: 0});
   const themeRef = useRef<'dark' | 'light'>(theme);
@@ -157,14 +186,14 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
     themeRef.current = theme;
   }, [theme]);
 
-  // GPU WebGL renderer + exponentially damped smooth video scrubbing loop
+  // GPU WebGL renderer + zero-latency in-RAM decoded frame filmstrip
   useEffect(() => {
     const container = containerRef.current;
     const video = videoRef.current;
     if (!container || !video) return;
 
-    const isCoarsePointer = window.matchMedia(
-      '(hover: none), (pointer: coarse)',
+    const isTouchOnly = window.matchMedia(
+      '(hover: none) and (pointer: coarse)',
     ).matches;
 
     let renderer: THREE.WebGLRenderer;
@@ -187,13 +216,34 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
     const scene = new THREE.Scene();
     const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-    const videoTexture = new THREE.VideoTexture(video);
-    videoTexture.colorSpace = THREE.NoColorSpace;
-    videoTexture.minFilter = THREE.LinearFilter;
-    videoTexture.magFilter = THREE.LinearFilter;
-    videoTexture.generateMipmaps = false;
-
     let disposed = false;
+
+    const videoTexture = new THREE.VideoTexture(video);
+    configureLinearTexture(videoTexture);
+
+    // Two lightweight GPU frame textures for zero-latency sub-frame interpolation
+    const placeholderCanvasA = document.createElement('canvas');
+    placeholderCanvasA.width = 2;
+    placeholderCanvasA.height = 2;
+    const placeholderCanvasB = document.createElement('canvas');
+    placeholderCanvasB.width = 2;
+    placeholderCanvasB.height = 2;
+
+    const frameTexA = new THREE.CanvasTexture(placeholderCanvasA);
+    configureLinearTexture(frameTexA);
+    const frameTexB = new THREE.CanvasTexture(placeholderCanvasB);
+    configureLinearTexture(frameTexB);
+
+    const textureLoader = new THREE.TextureLoader();
+    const portraitTexture = textureLoader.load(portraitPoseUrl, (tex) => {
+      if (disposed) {
+        tex.dispose();
+        return;
+      }
+      configureLinearTexture(tex);
+      tex.needsUpdate = true;
+      mat.uniforms.uPortraitReady.value = 1;
+    });
 
     const geo = new THREE.BufferGeometry();
     geo.setAttribute(
@@ -204,29 +254,14 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
       ),
     );
 
-    const textureLoader = new THREE.TextureLoader();
-    const portraitTexture = textureLoader.load(portraitPoseUrl, (tex) => {
-      if (disposed) {
-        tex.dispose();
-        return;
-      }
-      tex.colorSpace = THREE.NoColorSpace;
-      tex.minFilter = THREE.LinearFilter;
-      tex.magFilter = THREE.LinearFilter;
-      tex.wrapS = THREE.ClampToEdgeWrapping;
-      tex.wrapT = THREE.ClampToEdgeWrapping;
-      tex.generateMipmaps = false;
-      tex.needsUpdate = true;
-      mat.uniforms.uPortraitReady.value = 1;
-    });
-
     const mat = new THREE.ShaderMaterial({
       vertexShader: HERO_BG_VERT,
       fragmentShader: HERO_BG_FRAG,
       depthTest: false,
       depthWrite: false,
       uniforms: {
-        uVideo: {value: videoTexture},
+        uFrameA: {value: videoTexture},
+        uFrameB: {value: videoTexture},
         uPortrait: {value: portraitTexture},
         uViewport: {
           value: new THREE.Vector2(window.innerWidth, window.innerHeight),
@@ -235,6 +270,7 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
         uLook: {value: new THREE.Vector2(0, 0)},
         uLight: {value: themeRef.current === 'light' ? 1 : 0},
         uReady: {value: 0},
+        uFrameMix: {value: 0},
         uPortraitReady: {value: 0},
       },
     });
@@ -253,48 +289,181 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
     resize();
     window.addEventListener('resize', resize, {passive: true});
 
-    // On desktop fine pointers, prime the video so frame 0 decodes promptly even on Safari
-    if (!isCoarsePointer) {
-      const playPromise = video.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-          .then(() => {
-            video.pause();
-          })
-          .catch(() => {
-            // If autoplay is blocked, portrait-pose.png remains cleanly displayed
-          });
+    // In-RAM decoded frame cache state (desktop fine pointers)
+    const frames: CachedFrame[] = [];
+    let cacheReady = false;
+    let fallbackToDirectSeek = false;
+    let lastIdxA = -1;
+    let lastIdxB = -1;
+    let blobUrl: string | null = null;
+    let captureRvfcId: number | undefined;
+    let captureRafId = 0;
+
+    const videoWithRvfc = video as HTMLVideoElement & {
+      requestVideoFrameCallback?: (cb: () => void) => number;
+      cancelVideoFrameCallback?: (id: number) => void;
+    };
+    const hasRvfc =
+      typeof videoWithRvfc.requestVideoFrameCallback === 'function';
+
+    // Fetch MP4 into local RAM Blob and linearly decode ~48 frames once (~1s),
+    // eliminating all H.264 keyframe seek stalls and network latency permanently.
+    const startFrameExtraction = async () => {
+      if (isTouchOnly || disposed) return;
+
+      try {
+        const res = await fetch(VIDEO_SRC, {mode: 'cors'});
+        if (res.ok && !disposed) {
+          const blob = await res.blob();
+          if (disposed) return;
+          blobUrl = URL.createObjectURL(blob);
+          video.src = blobUrl;
+        } else {
+          video.src = VIDEO_SRC;
+        }
+      } catch {
+        if (disposed) return;
+        video.src = VIDEO_SRC;
       }
-    }
+
+      const waitMetadata = () =>
+        new Promise<void>((resolve, reject) => {
+          if (video.readyState >= 1 && Number.isFinite(video.duration) && video.duration > 0) {
+            resolve();
+            return;
+          }
+          const onMeta = () => {
+            cleanup();
+            resolve();
+          };
+          const onErr = () => {
+            cleanup();
+            reject(new Error('video metadata failed'));
+          };
+          const cleanup = () => {
+            video.removeEventListener('loadedmetadata', onMeta);
+            video.removeEventListener('error', onErr);
+          };
+          video.addEventListener('loadedmetadata', onMeta);
+          video.addEventListener('error', onErr);
+          video.load();
+        });
+
+      try {
+        await waitMetadata();
+      } catch {
+        return;
+      }
+      if (disposed) return;
+
+      const dur = video.duration;
+      const vw = video.videoWidth || 1920;
+      const vh = video.videoHeight || 1080;
+      mat.uniforms.uVideoSize.value.set(vw, vh);
+
+      const scale = Math.min(1, MAX_CACHE_WIDTH / vw);
+      const frameW = Math.max(2, Math.round(vw * scale));
+      const frameH = Math.max(2, Math.round(vh * scale));
+      const minStep = dur / TARGET_FRAME_COUNT;
+
+      let lastCapturedTime = -1;
+
+      const grabCurrentFrame = () => {
+        if (disposed || video.readyState < 2 || video.videoWidth === 0) return;
+        const t = video.currentTime;
+        if (lastCapturedTime >= 0 && t - lastCapturedTime < minStep * 0.72) {
+          return;
+        }
+        lastCapturedTime = t;
+        const cvs = document.createElement('canvas');
+        cvs.width = frameW;
+        cvs.height = frameH;
+        const ctx = cvs.getContext('2d');
+        if (!ctx) return;
+        ctx.drawImage(video, 0, 0, frameW, frameH);
+        frames.push({time: t, canvas: cvs});
+      };
+
+      const finishCapture = () => {
+        if (disposed) return;
+        video.pause();
+        video.playbackRate = 1;
+        if (captureRvfcId !== undefined && videoWithRvfc.cancelVideoFrameCallback) {
+          videoWithRvfc.cancelVideoFrameCallback(captureRvfcId);
+          captureRvfcId = undefined;
+        }
+        if (captureRafId) {
+          cancelAnimationFrame(captureRafId);
+          captureRafId = 0;
+        }
+
+        if (frames.length >= 10) {
+          frames.sort((a, b) => a.time - b.time);
+          mat.uniforms.uFrameA.value = frameTexA;
+          mat.uniforms.uFrameB.value = frameTexB;
+          cacheReady = true;
+        } else {
+          // Fallback: direct scrubbing on already-loaded in-memory Blob video
+          fallbackToDirectSeek = true;
+          video.currentTime = targetNormRef.current * dur;
+        }
+      };
+
+      const onEnded = () => {
+        grabCurrentFrame();
+        video.removeEventListener('ended', onEnded);
+        finishCapture();
+      };
+      video.addEventListener('ended', onEnded);
+
+      // Run a single fast linear playback pass to capture all frames without random seeks
+      video.currentTime = 0;
+      video.playbackRate = Math.max(1.5, Math.min(4.0, dur / 0.95));
+
+      const pollCapture = () => {
+        if (disposed || cacheReady || fallbackToDirectSeek) return;
+        grabCurrentFrame();
+        if (!video.ended && !video.paused) {
+          captureRafId = requestAnimationFrame(pollCapture);
+        }
+      };
+
+      const scheduleRvfcCapture = () => {
+        if (disposed || cacheReady || fallbackToDirectSeek || !hasRvfc) return;
+        captureRvfcId = videoWithRvfc.requestVideoFrameCallback!(() => {
+          if (disposed || cacheReady || fallbackToDirectSeek) return;
+          grabCurrentFrame();
+          if (!video.ended && !video.paused) {
+            scheduleRvfcCapture();
+          }
+        });
+      };
+
+      try {
+        await video.play();
+        if (disposed) return;
+        if (hasRvfc) {
+          scheduleRvfcCapture();
+        } else {
+          captureRafId = requestAnimationFrame(pollCapture);
+        }
+      } catch {
+        // Autoplay blocked: fall back to direct scrubbing on in-memory Blob video
+        video.removeEventListener('ended', onEnded);
+        fallbackToDirectSeek = true;
+      }
+    };
+
+    startFrameExtraction();
 
     let rafId = 0;
-    let rvfcId: number | undefined;
     let lightVal = themeRef.current === 'light' ? 1 : 0;
     let videoBlend = 0;
     let lookX = 0;
     let lookY = 0;
     let lastTime = performance.now();
     let lastUploadedTime = -1;
-    let uploadedFirst = false;
-
-    const videoWithRvfc = video as HTMLVideoElement & {
-      requestVideoFrameCallback?: (cb: () => void) => number;
-      cancelVideoFrameCallback?: (id: number) => void;
-    };
-
-    const scheduleVideoFrame = () => {
-      if (!videoWithRvfc.requestVideoFrameCallback || disposed) return;
-      rvfcId = videoWithRvfc.requestVideoFrameCallback(() => {
-        if (disposed) return;
-        videoTexture.needsUpdate = true;
-        lastUploadedTime = video.currentTime;
-        uploadedFirst = true;
-        scheduleVideoFrame();
-      });
-    };
-    if (!isCoarsePointer) {
-      scheduleVideoFrame();
-    }
+    let uploadedFirstDirect = false;
 
     const renderLoop = (now: number) => {
       if (disposed) return;
@@ -311,48 +480,72 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
         mat.uniforms.uLight.value = lightVal;
       }
 
-      // Smooth 60-120fps micro-parallax damping
-      const lookEase = 1 - Math.exp(-6 * dt);
+      // Snappy 60-120fps micro-parallax damping
+      const lookEase = 1 - Math.exp(-12 * dt);
       lookX += (targetLookRef.current.x - lookX) * lookEase;
       lookY += (targetLookRef.current.y - lookY) * lookEase;
       mat.uniforms.uLook.value.set(lookX, lookY);
 
-      // On desktop fine pointers, crossfade to cursor-scrubbed video once decoded;
-      // on mobile/touch (coarse pointer), keep the razor-sharp cutout portrait visible instantaneously
-      if (
-        !isCoarsePointer &&
+      // Instant, critically-damped cursor-to-head-turn tracking (no 2s delay!)
+      const followEase = 1 - Math.exp(-18 * dt);
+      smoothNormRef.current +=
+        (targetNormRef.current - smoothNormRef.current) * followEase;
+      const norm = Math.max(0, Math.min(1, smoothNormRef.current));
+
+      if (cacheReady && frames.length >= 2) {
+        const scaled = norm * (frames.length - 1);
+        const idxA = Math.min(frames.length - 1, Math.floor(scaled));
+        const idxB = Math.min(frames.length - 1, idxA + 1);
+        const mixFrac = scaled - idxA;
+
+        if (idxA !== lastIdxA) {
+          frameTexA.image = frames[idxA].canvas;
+          frameTexA.needsUpdate = true;
+          lastIdxA = idxA;
+        }
+        if (idxB !== lastIdxB) {
+          frameTexB.image = frames[idxB].canvas;
+          frameTexB.needsUpdate = true;
+          lastIdxB = idxB;
+        }
+
+        mat.uniforms.uFrameMix.value = idxA === idxB ? 0 : mixFrac;
+
+        if (videoBlend < 0.999) {
+          videoBlend += (1 - videoBlend) * (1 - Math.exp(-10 * dt));
+          mat.uniforms.uReady.value = videoBlend;
+        }
+      } else if (
+        fallbackToDirectSeek &&
+        !isTouchOnly &&
         video.readyState >= 2 &&
         video.videoWidth > 0 &&
         Number.isFinite(video.duration) &&
         video.duration > 0
       ) {
         mat.uniforms.uVideoSize.value.set(video.videoWidth, video.videoHeight);
+        mat.uniforms.uFrameMix.value = 0;
 
-        const dur = video.duration;
-        const target = Math.max(0, Math.min(dur - 0.001, targetTimeRef.current));
-        const timeEase = 1 - Math.exp(-8.5 * dt);
-        smoothTimeRef.current += (target - smoothTimeRef.current) * timeEase;
-
-        // Only issue a new decode seek when decoder is idle and delta is meaningful
+        const targetSec = norm * (video.duration - 0.001);
         if (
           !isSeekingRef.current &&
-          Math.abs(video.currentTime - smoothTimeRef.current) > 0.006
+          Math.abs(video.currentTime - targetSec) > 0.012
         ) {
           isSeekingRef.current = true;
-          video.currentTime = smoothTimeRef.current;
+          video.currentTime = targetSec;
         }
 
         if (
-          !uploadedFirst ||
+          !uploadedFirstDirect ||
           Math.abs(video.currentTime - lastUploadedTime) > 0.001
         ) {
           videoTexture.needsUpdate = true;
           lastUploadedTime = video.currentTime;
-          uploadedFirst = true;
+          uploadedFirstDirect = true;
         }
 
-        if (uploadedFirst && videoBlend < 0.999) {
-          videoBlend += (1 - videoBlend) * (1 - Math.exp(-8 * dt));
+        if (uploadedFirstDirect && videoBlend < 0.999) {
+          videoBlend += (1 - videoBlend) * (1 - Math.exp(-10 * dt));
           mat.uniforms.uReady.value = videoBlend;
         }
       }
@@ -365,13 +558,20 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
-      if (rvfcId !== undefined && videoWithRvfc.cancelVideoFrameCallback) {
-        videoWithRvfc.cancelVideoFrameCallback(rvfcId);
+      if (captureRafId) cancelAnimationFrame(captureRafId);
+      if (captureRvfcId !== undefined && videoWithRvfc.cancelVideoFrameCallback) {
+        videoWithRvfc.cancelVideoFrameCallback(captureRvfcId);
       }
       window.removeEventListener('resize', resize);
+      if (blobUrl) {
+        URL.revokeObjectURL(blobUrl);
+      }
+      frames.length = 0;
       geo.dispose();
       mat.dispose();
       videoTexture.dispose();
+      frameTexA.dispose();
+      frameTexB.dispose();
       portraitTexture.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -380,61 +580,24 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
     };
   }, []);
 
-  // Cursor-only input: portrait animates ONLY while the cursor is moving (never on scroll or idle)
+  // Direct, instant cursor-X tracking across viewport (0 = left, 0.5 = center, 1 = right)
   useEffect(() => {
-    const handleMouseMove = (event: MouseEvent) => {
-      const currentX = event.clientX;
+    const handlePointerMove = (event: MouseEvent) => {
       const vw = Math.max(window.innerWidth, 1);
       const vh = Math.max(window.innerHeight, 1);
+      const normX = Math.max(0, Math.min(1, event.clientX / vw));
+      const normY = Math.max(0, Math.min(1, event.clientY / vh));
 
-      if (prevXRef.current === null) {
-        prevXRef.current = currentX;
-        return;
-      }
-
-      const delta = currentX - prevXRef.current;
-      prevXRef.current = currentX;
-      if (delta === 0) return;
-
-      targetLookRef.current.x = (currentX / vw) * 2 - 1;
-      targetLookRef.current.y = -((event.clientY / vh) * 2 - 1);
-
-      const video = videoRef.current;
-      if (!video || !Number.isFinite(video.duration) || video.duration <= 0) {
-        return;
-      }
-
-      const dur = video.duration;
-      const clampedDelta = Math.max(-120, Math.min(120, delta));
-      const timeOffset = (clampedDelta / vw) * MOUSE_SENSITIVITY * dur;
-      targetTimeRef.current = Math.max(
-        0,
-        Math.min(dur - 0.001, targetTimeRef.current + timeOffset),
-      );
+      targetNormRef.current = normX;
+      targetLookRef.current.x = normX * 2 - 1;
+      targetLookRef.current.y = -(normY * 2 - 1);
     };
 
-    const handleMouseLeave = () => {
-      prevXRef.current = null;
-    };
-
-    window.addEventListener('mousemove', handleMouseMove, {passive: true});
-    document.addEventListener('mouseleave', handleMouseLeave);
-
+    window.addEventListener('mousemove', handlePointerMove, {passive: true});
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      document.removeEventListener('mouseleave', handleMouseLeave);
+      window.removeEventListener('mousemove', handlePointerMove);
     };
   }, []);
-
-  const handleLoadedMetadata = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.pause();
-    const t = video.currentTime || 0;
-    targetTimeRef.current = t;
-    smoothTimeRef.current = t;
-    isSeekingRef.current = false;
-  };
 
   const handleSeeked = () => {
     isSeekingRef.current = false;
@@ -472,12 +635,10 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
       <video
         id="hero-scrub-video"
         ref={videoRef}
-        src={VIDEO_SRC}
         crossOrigin="anonymous"
         muted
         playsInline
         preload="auto"
-        onLoadedMetadata={handleLoadedMetadata}
         onSeeked={handleSeeked}
         className="fixed bottom-0 right-0 w-4 h-4 opacity-[0.001] pointer-events-none"
       />
