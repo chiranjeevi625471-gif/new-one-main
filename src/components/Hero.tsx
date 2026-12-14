@@ -1,6 +1,9 @@
 import {useEffect, useState} from 'react';
+import {motion, useReducedMotion} from 'motion/react';
 import type {SiteTheme} from '../App';
 import {useTypewriter} from '../hooks/useTypewriter';
+
+const CINEMA_EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 const SERVICE_PILLS = [
   'Tools & Technology',
@@ -25,46 +28,107 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
   const {displayed, done} = useTypewriter(message, 34, startDelay);
   const [controlsVisible, setControlsVisible] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const prefersReducedMotion = useReducedMotion();
 
   const isLight = theme === 'light';
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setControlsVisible(true), 320);
+    const timer = window.setTimeout(() => setControlsVisible(true), 420);
     return () => window.clearTimeout(timer);
   }, []);
 
-  const renderInteractiveLine = (chars: string[], lineKey: string) =>
-    chars.map((char, idx) => {
+  const renderInteractiveLine = (chars: string[], lineKey: string) => {
+    const center = (chars.length - 1) / 2;
+    return chars.map((char, idx) => {
       const isSpace = char === ' ';
       const key = `${lineKey}-${idx}`;
       const isHovered = hoveredKey === key;
+      const distFromCenter = Math.abs(idx - center);
+      const delay = 0.16 + distFromCenter * 0.052;
+
       return (
         <span
           key={key}
-          onMouseEnter={() => (!isSpace ? setHoveredKey(key) : setHoveredKey(null))}
-          className={`inline-block transition-all duration-200 ease-out ${
-            isSpace ? '' : 'cursor-pointer'
-          } ${isHovered && !isSpace ? '-translate-y-2 scale-[1.04]' : ''}`}
-          style={
-            isHovered && !isSpace
-              ? {
-                  color: 'transparent',
-                  WebkitTextStroke: isLight ? '2px #151112' : '2px #f5f3f2',
-                }
-              : undefined
-          }
+          className="inline-block overflow-hidden align-bottom py-[0.04em]"
+          style={{perspective: 720}}
         >
-          {isSpace ? '\u00A0' : char}
+          <motion.span
+            initial={
+              prefersReducedMotion
+                ? false
+                : {
+                    y: '115%',
+                    opacity: 0,
+                    rotateX: 52,
+                    scale: 1.14,
+                    filter: 'blur(8px)',
+                  }
+            }
+            animate={{
+              y: '0%',
+              opacity: 1,
+              rotateX: 0,
+              scale: 1,
+              filter: 'blur(0px)',
+            }}
+            transition={{
+              duration: prefersReducedMotion ? 0 : 0.92,
+              delay: prefersReducedMotion ? 0 : delay,
+              ease: CINEMA_EASE,
+            }}
+            className="inline-block will-change-transform"
+          >
+            <span
+              onMouseEnter={() =>
+                !isSpace ? setHoveredKey(key) : setHoveredKey(null)
+              }
+              className={`inline-block transition-all duration-200 ease-out ${
+                isSpace ? '' : 'cursor-pointer'
+              } ${
+                isHovered && !isSpace
+                  ? '-translate-y-2 scale-[1.04]'
+                  : isLight
+                    ? 'hero-char-sheen-light'
+                    : 'hero-char-sheen-dark'
+              }`}
+              style={
+                isHovered && !isSpace
+                  ? {
+                      color: 'transparent',
+                      WebkitTextStroke: isLight ? '2px #151112' : '2px #f5f3f2',
+                    }
+                  : {
+                      animationDelay: `${1.15 + idx * 0.055}s`,
+                    }
+              }
+            >
+              {isSpace ? '\u00A0' : char}
+            </span>
+          </motion.span>
         </span>
       );
     });
+  };
 
   return (
     <main className="sticky top-0 z-[1] min-h-[100svh] h-[100svh] flex flex-col justify-between pt-[max(4.75rem,env(safe-area-inset-top))] sm:pt-28 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-10 px-4 sm:px-8 lg:px-12 overflow-hidden">
       {/* Upper spacer + Reference-style centered monumental portrait display (positioned at lower chest on mobile to keep face clear) */}
       <div className="flex-1 flex flex-col items-center justify-end pb-4 sm:pb-0 sm:justify-center relative w-full max-w-6xl mx-auto min-h-0">
         {/* Eyebrow: "Hi, I am" positioned cleanly on the upper-left like the reference */}
-        <div className="w-full max-w-4xl flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-1 sm:mb-2 px-0.5 sm:px-6">
+        <motion.div
+          initial={
+            prefersReducedMotion
+              ? false
+              : {opacity: 0, y: 14, filter: 'blur(6px)'}
+          }
+          animate={{opacity: 1, y: 0, filter: 'blur(0px)'}}
+          transition={{
+            duration: prefersReducedMotion ? 0 : 0.9,
+            delay: prefersReducedMotion ? 0 : 0.08,
+            ease: CINEMA_EASE,
+          }}
+          className="w-full max-w-4xl flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-1 sm:mb-2 px-0.5 sm:px-6"
+        >
           <p
             className={`text-[14px] sm:text-[18px] font-medium tracking-[-0.01em] transition-colors duration-300 ${
               isLight
@@ -76,28 +140,66 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
           </p>
           <p
             className={`font-subtitle text-[9px] sm:text-[10.5px] font-semibold tracking-[0.16em] sm:tracking-[0.22em] uppercase transition-colors duration-300 ${
-              isLight ? 'text-[#151112]/65' : 'text-white/70'
+              isLight ? 'text-[#151112]/65' : 'text-white/75'
             }`}
           >
             SOFTWARE ENGINEER · FREELANCER · ENTREPRENEUR
           </p>
-        </div>
+        </motion.div>
 
-        {/* Monumental single-line display name across the portrait */}
-        <h1
-          aria-label="CHIRANJEEVI C. L"
-          onMouseLeave={() => setHoveredKey(null)}
-          className={`w-full max-w-full font-heading font-normal uppercase text-center whitespace-nowrap select-none leading-[0.94] tracking-[0.015em] sm:tracking-[0.02em] transition-colors duration-300 ${
-            isLight
-              ? 'text-[#151112] drop-shadow-[0_10px_36px_rgba(245,243,242,0.75)]'
-              : 'text-[#f5f3f2] drop-shadow-[0_14px_44px_rgba(0,0,0,0.55)]'
+        {/* Monumental single-line display name with cinematic intro pull-back + living drift (both mobile & desktop) */}
+        <div
+          className={`w-full max-w-full overflow-hidden flex flex-col items-center ${
+            prefersReducedMotion ? '' : 'hero-title-drift'
           }`}
-          style={{
-            fontSize: 'clamp(28px, 9.6vw, 154px)',
-          }}
         >
-          {renderInteractiveLine(NAME_CHARS, 'name')}
-        </h1>
+          <motion.h1
+            aria-label="CHIRANJEEVI C. L"
+            onMouseLeave={() => setHoveredKey(null)}
+            initial={
+              prefersReducedMotion
+                ? false
+                : {scale: 1.07, letterSpacing: '0.11em', opacity: 0.01}
+            }
+            animate={{scale: 1, letterSpacing: '0.02em', opacity: 1}}
+            transition={{
+              duration: prefersReducedMotion ? 0 : 1.35,
+              delay: prefersReducedMotion ? 0 : 0.06,
+              ease: CINEMA_EASE,
+            }}
+            className={`w-full max-w-full font-heading font-normal uppercase text-center whitespace-nowrap select-none leading-[0.94] transition-colors duration-300 ${
+              isLight
+                ? 'text-[#151112] drop-shadow-[0_10px_36px_rgba(245,243,242,0.75)]'
+                : 'text-[#f5f3f2] drop-shadow-[0_14px_44px_rgba(0,0,0,0.6)]'
+            }`}
+            style={{
+              fontSize: 'clamp(27px, 9.4vw, 154px)',
+            }}
+          >
+            {renderInteractiveLine(NAME_CHARS, 'name')}
+          </motion.h1>
+
+          {/* Subtle cinematic anamorphic light-bar flare beneath the title as it locks in */}
+          {!prefersReducedMotion && (
+            <motion.div
+              aria-hidden="true"
+              initial={{scaleX: 0, opacity: 0}}
+              animate={{scaleX: [0, 1, 0.35], opacity: [0, 0.85, 0]}}
+              transition={{
+                duration: 1.55,
+                delay: 0.45,
+                times: [0, 0.52, 1],
+                ease: CINEMA_EASE,
+              }}
+              className="mt-1 sm:mt-2 h-[1.5px] w-3/4 max-w-2xl origin-center pointer-events-none"
+              style={{
+                background: isLight
+                  ? 'linear-gradient(90deg, transparent 0%, rgba(220,20,9,0.75) 50%, transparent 100%)'
+                  : 'linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.9) 42%, rgba(255,95,78,0.9) 58%, transparent 100%)',
+              }}
+            />
+          )}
+        </div>
       </div>
 
       {/* Bottom Interactive Dock — keeps typewriter + service pills + CTA cleanly tucked at base */}

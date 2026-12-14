@@ -90,3 +90,80 @@ body {
 .animate-blink {
   animation: blink 1s step-end infinite;
 }
+
+@keyframes hero-cinematic-drift {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0) scale(1.015);
+  }
+}
+
+@keyframes hero-title-sheen {
+  0%,
+  55% {
+    background-position: 140% 50%;
+  }
+  100% {
+    background-position: -40% 50%;
+  }
+}
+
+.hero-title-drift {
+  animation: hero-cinematic-drift 7s ease-in-out 1.45s infinite;
+  will-change: transform;
+}
+
+.hero-char-sheen-dark {
+  background-image: linear-gradient(
+    112deg,
+    #f5f3f2 0%,
+    #f5f3f2 38%,
+    #ffffff 48%,
+    #ffb4a8 52%,
+    #f5f3f2 62%,
+    #f5f3f2 100%
+  );
+  background-size: 240% 100%;
+  background-position: 140% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: hero-title-sheen 5.5s cubic-bezier(0.22, 1, 0.36, 1) 1.2s infinite;
+}
+
+.hero-char-sheen-light {
+  background-image: linear-gradient(
+    112deg,
+    #151112 0%,
+    #151112 38%,
+    #dc1409 49%,
+    #3a1416 54%,
+    #151112 64%,
+    #151112 100%
+  );
+  background-size: 240% 100%;
+  background-position: 140% 50%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: hero-title-sheen 5.5s cubic-bezier(0.22, 1, 0.36, 1) 1.2s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-title-drift,
+  .hero-char-sheen-dark,
+  .hero-char-sheen-light {
+    animation: none !important;
+  }
+  .hero-char-sheen-dark {
+    color: #f5f3f2;
+    background-image: none;
+  }
+  .hero-char-sheen-light {
+    color: #151112;
+    background-image: none;
+  }
+}
