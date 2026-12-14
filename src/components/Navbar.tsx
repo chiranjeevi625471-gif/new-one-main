@@ -57,11 +57,16 @@ export function Navbar({
 
   useEffect(() => {
     if (!menuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMenuOpen(false);
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [menuOpen]);
 
   const handleNavClick = (
@@ -97,7 +102,23 @@ export function Navbar({
             : 'bg-transparent border-b border-transparent'
         }`}
       >
-        {/* Left spacer to keep the floating glass pill bar dead-center on desktop */}
+        {/* Left: compact brand mark on mobile so right controls stay anchored right; spacer on desktop */}
+        <a
+          href="#home"
+          onClick={(event) => {
+            event.preventDefault();
+            setMenuOpen(false);
+            window.scrollTo({top: 0, behavior: 'smooth'});
+          }}
+          className={`md:hidden inline-flex items-center gap-1.5 font-heading text-[18px] tracking-[0.04em] uppercase whitespace-nowrap ${
+            isLight ? 'text-[#151112]' : 'text-[#f5f3f2]'
+          }`}
+        >
+          <span>CHIRANJEEVI</span>
+          <span className="text-[#ef2317]" aria-hidden="true">
+            ✳︎
+          </span>
+        </a>
         <div className="hidden md:block w-[140px] shrink-0" aria-hidden="true" />
 
         {/* Center: Floating Frosted Glass Pill Navigation (matching reference layout) */}
@@ -230,7 +251,7 @@ export function Navbar({
       {/* Mobile overlay */}
       <div
         aria-hidden={!menuOpen}
-        className={`fixed inset-0 z-40 md:hidden backdrop-blur-2xl flex flex-col justify-center items-start px-8 gap-5 transition-opacity duration-300 ${
+        className={`fixed inset-0 z-40 md:hidden backdrop-blur-2xl flex flex-col justify-center items-start px-6 sm:px-8 pt-20 pb-[max(2rem,env(safe-area-inset-bottom))] gap-4 overflow-y-auto transition-opacity duration-300 ${
           isLight ? 'bg-[#f5f3f2]/96 text-[#151112]' : 'bg-[#0d0809]/96 text-white'
         } ${
           menuOpen
@@ -238,22 +259,27 @@ export function Navbar({
             : 'opacity-0 pointer-events-none'
         }`}
       >
-        {PILL_LINKS.map((item) => (
-          <a
-            key={item.label}
-            href={`#${item.targetId}`}
-            tabIndex={menuOpen ? 0 : -1}
-            onClick={(event) => handleNavClick(event, item.label, item.targetId)}
-            className="font-heading text-[34px] tracking-[0.03em] uppercase hover:text-[#ef2317] transition-colors whitespace-nowrap"
-          >
-            {item.label}
-          </a>
-        ))}
+        {PILL_LINKS.map((item) => {
+          const isActive = activeId === item.targetId;
+          return (
+            <a
+              key={item.label}
+              href={`#${item.targetId}`}
+              tabIndex={menuOpen ? 0 : -1}
+              onClick={(event) => handleNavClick(event, item.label, item.targetId)}
+              className={`font-heading text-[clamp(28px,8.5vw,38px)] leading-tight tracking-[0.03em] uppercase transition-colors whitespace-nowrap py-1 ${
+                isActive ? 'text-[#ef2317]' : 'hover:text-[#ef2317]'
+              }`}
+            >
+              {item.label}
+            </a>
+          );
+        })}
         <a
           href="#contact"
           tabIndex={menuOpen ? 0 : -1}
           onClick={(event) => handleNavClick(event, "Let's Talk", 'contact')}
-          className="mt-2 inline-flex items-center gap-2 rounded-full bg-[#dc1409] px-6 py-3 text-[16px] font-semibold text-white hover:bg-[#ef2317] transition-colors whitespace-nowrap"
+          className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#dc1409] px-6 py-3 text-[15px] font-semibold text-white hover:bg-[#ef2317] transition-colors whitespace-nowrap"
         >
           Let&apos;s Talk ↗
         </a>

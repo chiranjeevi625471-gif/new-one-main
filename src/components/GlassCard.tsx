@@ -42,6 +42,12 @@ export function GlassCard({
   const opacity = useTransform(smoothProgress, [0, 0.85, 1], [0.22, 0.96, 1]);
 
   const handleMouseMove = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    ) {
+      return;
+    }
     const el = cardRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();

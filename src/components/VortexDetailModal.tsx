@@ -46,6 +46,12 @@ function Glass3DCard({
   const [spot, setSpot] = useState({x: 24, y: 18});
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    ) {
+      return;
+    }
     const el = cardRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -58,7 +64,15 @@ function Glass3DCard({
     });
   };
 
-  const handleMouseEnter = () => setHovered(true);
+  const handleMouseEnter = () => {
+    if (
+      typeof window !== 'undefined' &&
+      !window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    ) {
+      return;
+    }
+    setHovered(true);
+  };
   const handleMouseLeave = () => {
     setHovered(false);
     setTilt({rx: 0, ry: 0});
@@ -195,7 +209,7 @@ export function VortexDetailModal({
           role="dialog"
           aria-modal="true"
           aria-label={`${campaign.brand} full details`}
-          className={`fixed inset-0 z-[80] flex items-center justify-center p-2.5 sm:p-5 md:p-7 backdrop-blur-2xl ${
+          className={`fixed inset-0 z-[80] flex items-center justify-center p-2 sm:p-5 md:p-7 backdrop-blur-2xl ${
             isLight ? 'bg-[#f5f3f2]/80' : 'bg-black/82'
           }`}
           style={{
@@ -210,7 +224,7 @@ export function VortexDetailModal({
               animate={{opacity: 1, y: 0, scale: 1, rotateX: 0}}
               exit={{opacity: 0, y: -24, scale: 0.96, rotateX: -4}}
               transition={{duration: 0.46, ease: EASE_OUT}}
-              className="relative w-full max-w-5xl max-h-[93svh] flex flex-col rounded-[26px] sm:rounded-[34px] p-3.5 sm:p-6 md:p-7 shadow-[0_38px_120px_rgba(0,0,0,0.75)] overflow-hidden"
+              className="relative w-full max-w-5xl max-h-[94dvh] sm:max-h-[93svh] flex flex-col rounded-[22px] sm:rounded-[34px] p-3 sm:p-6 md:p-7 shadow-[0_38px_120px_rgba(0,0,0,0.75)] overflow-hidden"
               style={{
                 backgroundColor: cardBg,
                 color: cardInk,
@@ -237,14 +251,16 @@ export function VortexDetailModal({
                       {campaign.brand}
                     </span>
                     <span
-                      className="hidden sm:inline-flex items-center rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.14em]"
+                      className="inline-flex items-center rounded-full px-2 sm:px-2.5 py-0.5 text-[9.5px] sm:text-[10.5px] font-semibold uppercase tracking-[0.12em] sm:tracking-[0.14em] shrink-0"
                       style={{
                         border: `1px solid ${cardInk}33`,
                         color: cardInk,
-                        opacity: 0.82,
+                        opacity: 0.85,
                       }}
                     >
-                      {campaign.sectionLabel} ·{' '}
+                      <span className="hidden sm:inline">
+                        {campaign.sectionLabel} ·{' '}
+                      </span>
                       {String(index + 1).padStart(2, '0')} / {total}
                     </span>
                   </div>
@@ -304,7 +320,7 @@ export function VortexDetailModal({
                     style={{
                       fontFamily: "'Anybody', system-ui, sans-serif",
                       fontStretch: '78%',
-                      fontSize: 'clamp(28px, 4.4vw, 52px)',
+                      fontSize: 'clamp(24px, 6.4vw, 52px)',
                     }}
                   >
                     {campaign.headline.map((line, li) => (
@@ -393,7 +409,7 @@ export function VortexDetailModal({
                 />
 
                 {/* Scrollable Content */}
-                <div className="relative z-10 flex-1 overflow-y-auto px-5 sm:px-8 py-6 sm:py-8 space-y-8">
+                <div className="relative z-10 flex-1 overflow-y-auto overscroll-contain px-4 sm:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
                   {/* Top Telemetry Badge + 3D Glass KPI Stat Tiles */}
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
                     <motion.div
@@ -424,17 +440,17 @@ export function VortexDetailModal({
                       </div>
                     </motion.div>
 
-                    <div className="grid grid-cols-2 gap-3 lg:w-[310px] shrink-0">
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:w-[310px] shrink-0">
                       {campaign.stats.map((st, si) => (
                         <Glass3DCard
                           key={`${campaign.id}-stat-${si}`}
                           accent={accent}
                           delay={0.2 + si * 0.08}
                           tiltStrength={9}
-                          className="p-4"
+                          className="p-3.5 sm:p-4"
                         >
                           <div
-                            className="text-[30px] sm:text-[34px] font-extrabold leading-none tracking-[-0.03em]"
+                            className="text-[24px] sm:text-[34px] font-extrabold leading-none tracking-[-0.03em]"
                             style={{
                               fontFamily: "'Anybody', system-ui, sans-serif",
                               color: accent,
@@ -672,21 +688,21 @@ export function VortexDetailModal({
                 </div>
 
                 {/* Frosted Glass Bottom Bar */}
-                <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 px-5 sm:px-8 py-4 border-t border-white/15 bg-white/[0.04] backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
+                <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-8 py-3.5 sm:py-4 border-t border-white/15 bg-white/[0.04] backdrop-blur-2xl shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]">
                   <div className="min-w-0">
-                    <div className="font-subtitle text-[11px] font-bold tracking-[0.14em] uppercase text-white/90 truncate">
+                    <div className="font-subtitle text-[10.5px] sm:text-[11px] font-bold tracking-[0.14em] uppercase text-white/90 truncate">
                       {campaign.artMeta.metric}
                     </div>
-                    <div className="text-[11px] tracking-[0.1em] uppercase text-white/50 truncate">
+                    <div className="text-[10.5px] sm:text-[11px] tracking-[0.1em] uppercase text-white/50 truncate">
                       {campaign.artMeta.sub}
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="flex items-center gap-2 sm:gap-2.5 w-full sm:w-auto shrink-0">
                     <button
                       type="button"
                       onClick={onClose}
-                      className="rounded-full border border-white/20 bg-white/[0.07] backdrop-blur-xl px-4 py-2 text-[12.5px] font-medium text-white/85 hover:bg-white/15 hover:text-white transition-colors cursor-pointer"
+                      className="rounded-full border border-white/20 bg-white/[0.07] backdrop-blur-xl px-4 py-2.5 sm:py-2 text-[12.5px] font-medium text-white/85 hover:bg-white/15 hover:text-white transition-colors cursor-pointer"
                     >
                       Back
                     </button>
@@ -695,14 +711,14 @@ export function VortexDetailModal({
                       whileHover={{scale: 1.03}}
                       whileTap={{scale: 0.96}}
                       onClick={() => onInquire(campaign.serviceFormKey)}
-                      className="inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-[13px] font-bold shadow-[0_10px_28px_rgba(0,0,0,0.45)] cursor-pointer"
+                      className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 rounded-full px-4 sm:px-5 py-2.5 text-[12.5px] sm:text-[13px] font-bold shadow-[0_10px_28px_rgba(0,0,0,0.45)] cursor-pointer"
                       style={{
                         backgroundColor: cardBg,
                         color: cardInk,
                       }}
                     >
-                      <span>{campaign.ctaLabel}</span>
-                      <ArrowUpRight className="w-4 h-4" />
+                      <span className="truncate">{campaign.ctaLabel}</span>
+                      <ArrowUpRight className="w-4 h-4 shrink-0" />
                     </motion.button>
                   </div>
                 </div>

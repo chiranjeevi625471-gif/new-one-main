@@ -116,8 +116,8 @@ export function PortfolioSections({
   const soft = isLight ? 'text-[#151112]/74' : 'text-white/75';
   const mute = isLight ? 'text-[#151112]/52' : 'text-white/45';
   const inputCls = isLight
-    ? 'w-full rounded-xl border border-black/12 bg-black/[0.03] px-4 py-3 text-[14px] text-[#151112] placeholder:text-[#151112]/35 outline-none focus:border-[#dc1409] focus:bg-white transition-colors'
-    : 'w-full rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 text-[14px] text-white placeholder:text-white/30 outline-none focus:border-[#ef2317] focus:bg-white/[0.07] transition-colors';
+    ? 'w-full rounded-xl border border-black/12 bg-black/[0.03] px-3.5 sm:px-4 py-3 text-[16px] sm:text-[14px] text-[#151112] placeholder:text-[#151112]/35 outline-none focus:border-[#dc1409] focus:bg-white transition-colors'
+    : 'w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 sm:px-4 py-3 text-[16px] sm:text-[14px] text-white placeholder:text-white/30 outline-none focus:border-[#ef2317] focus:bg-white/[0.07] transition-colors';
 
   return (
     <div ref={containerRef} className="relative z-[10]">
@@ -186,7 +186,7 @@ export function PortfolioSections({
           </motion.div>
         </div>
 
-        {/* Subtle cursor-following ambient glow */}
+        {/* Subtle cursor-following ambient glow (desktop fine pointers only) */}
         <motion.div
           aria-hidden="true"
           style={{
@@ -195,7 +195,7 @@ export function PortfolioSections({
             translateX: '-50%',
             translateY: '-50%',
           }}
-          className="pointer-events-none fixed top-0 left-0 z-0 h-[480px] w-[480px] rounded-full bg-[radial-gradient(circle,rgba(220,20,9,0.09)_0%,transparent_70%)] blur-2xl"
+          className="hidden md:block pointer-events-none fixed top-0 left-0 z-0 h-[480px] w-[480px] rounded-full bg-[radial-gradient(circle,rgba(220,20,9,0.09)_0%,transparent_70%)] blur-2xl"
         />
 
         {/* ==== CARD 2: ALL-IN-ONE 3D VORTEX ==== */}
@@ -231,12 +231,12 @@ export function PortfolioSections({
           />
         </div>
 
-        <div className="relative z-10 mx-auto max-w-7xl px-5 sm:px-8 lg:px-12">
+        <div className="relative z-10 mx-auto max-w-7xl px-4 sm:px-8 lg:px-12">
           {/* ============ LET'S WORK TOGETHER & CONTACT ME ============ */}
-          <section className="pt-16 pb-24 sm:pt-24 sm:pb-32">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
+          <section className="pt-12 pb-16 sm:pt-24 sm:pb-32">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 sm:gap-8 lg:gap-12 items-start">
               {/* Left info column */}
-              <div className="lg:col-span-5 space-y-7">
+              <div className="lg:col-span-5 space-y-6 sm:space-y-7">
                 <div>
                   <div className="flex items-center gap-3 mb-3">
                     <span className="h-px w-6 bg-[#ef2317]" />
@@ -245,16 +245,16 @@ export function PortfolioSections({
                     </p>
                   </div>
                   <h2
-                    className={`font-heading font-normal text-[clamp(36px,5vw,58px)] uppercase leading-[0.98] tracking-[0.02em] ${fg}`}
+                    className={`font-heading font-normal text-[clamp(32px,8vw,58px)] uppercase leading-[0.98] tracking-[0.02em] ${fg}`}
                   >
                     LET&apos;S WORK
                     <br />
                     TOGETHER <span className="text-[#ef2317]">+</span>
                   </h2>
-                  <p className={`mt-4 text-[18px] font-medium ${fg}`}>
+                  <p className={`mt-3.5 sm:mt-4 text-[16px] sm:text-[18px] font-medium ${fg}`}>
                     Have an Idea? Let&apos;s Make It Happen.
                   </p>
-                  <p className={`mt-2.5 text-[14.5px] leading-[1.7] ${soft}`}>
+                  <p className={`mt-2.5 text-[14px] sm:text-[14.5px] leading-[1.7] ${soft}`}>
                     I&apos;m always open to new opportunities, freelance
                     projects, business collaborations, and creative
                     partnerships. Whether you need a professional website,
@@ -265,21 +265,21 @@ export function PortfolioSections({
                 </div>
 
                 <div
-                  className={`inline-flex items-center gap-2.5 rounded-full border backdrop-blur-xl px-4 py-2 ${
+                  className={`inline-flex max-w-full items-center gap-2.5 rounded-2xl sm:rounded-full border backdrop-blur-xl px-3.5 sm:px-4 py-2 ${
                     isLight
                       ? 'border-[#dc1409]/30 bg-white/80 text-[#b3122b]'
                       : 'border-[#ff4b3e]/40 bg-black/45 text-[#ff8e86]'
                   }`}
                 >
-                  <span className="h-2 w-2 rounded-full bg-[#ef2317] animate-pulse" />
-                  <span className="font-subtitle text-[10.5px] font-semibold tracking-[0.14em] uppercase">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#ef2317] animate-pulse" />
+                  <span className="font-subtitle text-[10px] sm:text-[10.5px] font-semibold tracking-[0.12em] sm:tracking-[0.14em] uppercase leading-snug">
                     {CONTACT_INFO.availability}
                   </span>
                 </div>
 
                 {/* Clean structured contact list */}
                 <div
-                  className={`divide-y rounded-2xl border backdrop-blur-xl px-5 ${
+                  className={`divide-y rounded-2xl border backdrop-blur-xl px-4 sm:px-5 ${
                     isLight
                       ? 'divide-black/10 border-black/12 bg-white/75'
                       : 'divide-white/10 border-white/15 bg-black/40'
@@ -337,7 +337,7 @@ export function PortfolioSections({
                           >
                             {row.label}
                           </div>
-                          <div className={`text-[14px] font-medium truncate ${fg}`}>
+                          <div className={`text-[13.5px] sm:text-[14px] font-medium break-all sm:truncate ${fg}`}>
                             {row.value}
                           </div>
                         </div>
@@ -392,7 +392,7 @@ export function PortfolioSections({
               {/* Right: Clean glassy contact form */}
               <div className="lg:col-span-7">
                 <GlassCard
-                  className="p-7 sm:p-10"
+                  className="p-5 sm:p-10"
                   tilt={false}
                   scrollDirection="right"
                 >
@@ -524,8 +524,8 @@ export function PortfolioSections({
                             }
                             className={
                               isLight
-                                ? 'w-full rounded-xl border border-black/12 bg-white px-4 py-3 text-[14px] text-[#151112] outline-none focus:border-[#dc1409] transition-colors'
-                                : 'w-full rounded-xl border border-white/12 bg-[#140e0f] px-4 py-3 text-[14px] text-white outline-none focus:border-[#ef2317] transition-colors'
+                                ? 'w-full rounded-xl border border-black/12 bg-white px-3.5 sm:px-4 py-3 text-[16px] sm:text-[14px] text-[#151112] outline-none focus:border-[#dc1409] transition-colors'
+                                : 'w-full rounded-xl border border-white/12 bg-[#140e0f] px-3.5 sm:px-4 py-3 text-[16px] sm:text-[14px] text-white outline-none focus:border-[#ef2317] transition-colors'
                             }
                           >
                             {SERVICES.map((s) => (
@@ -585,7 +585,7 @@ export function PortfolioSections({
 
           {/* ======================== EXECUTIVE FOOTER ======================== */}
           <footer
-            className={`mt-8 rounded-t-3xl border-t border-x backdrop-blur-2xl px-6 sm:px-10 py-14 transition-colors duration-300 ${
+            className={`mt-4 sm:mt-8 rounded-t-3xl border-t border-x backdrop-blur-2xl px-5 sm:px-10 pt-10 sm:pt-14 pb-[max(2.5rem,env(safe-area-inset-bottom))] sm:pb-14 transition-colors duration-300 ${
               isLight
                 ? 'border-black/12 bg-white/80'
                 : 'border-white/15 bg-black/45'

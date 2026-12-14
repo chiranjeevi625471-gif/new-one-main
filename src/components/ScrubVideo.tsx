@@ -79,7 +79,7 @@ const HERO_BG_FRAG = /* glsl */ `
     } else {
       scaleX = vpAspect / vidAspect;
     }
-    float anchorX = (vpAspect < 0.85 ? 0.60 : 0.56) - uLook.x * 0.012;
+    float anchorX = (vpAspect < 0.72 ? 0.53 : vpAspect < 0.85 ? 0.57 : 0.56) - uLook.x * 0.012;
     vec2 vidUv = vec2(
       (vUv.x - 0.5) * scaleX + anchorX,
       1.0 - (1.0 - vUv.y) * scaleY - uLook.y * 0.008

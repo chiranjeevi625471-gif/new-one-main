@@ -43,16 +43,16 @@ const WIDE_RIG: RigConfig = {
 };
 
 const TALL_RIG: RigConfig = {
-  axisX: 0.25,
-  axisY: 0.2,
-  r: 2.35,
+  axisX: 0.05,
+  axisY: 0.28,
+  r: 2.0,
   step: 0.82,
   dz: 1.4,
-  z0: -6.5,
-  tilt: 0.95,
+  z0: -7.1,
+  tilt: 0.94,
   theta0: 1.95,
   dir: -1,
-  fov: 64,
+  fov: 62,
 };
 
 function clamp(v: number, min: number, max: number): number {
@@ -1006,14 +1006,25 @@ export function VortexShowcase({
         );
         dragStateRef.current.lastX = e.clientX;
         dragStateRef.current.lastY = e.clientY;
-        if (totalDist > 5) {
+        const threshold = e.pointerType === 'touch' ? 12 : 5;
+        if (totalDist > threshold) {
           dragStateRef.current.dragging = true;
-          stageEl.setAttribute('data-drag', 'true');
-          window.scrollBy({
-            top: -(dy * 2.2 + dx * 1.4),
-            left: 0,
-            behavior: 'instant' as ScrollBehavior,
-          });
+          // Let native touch vertical momentum scrolling handle touch devices cleanly;
+          // only manually drive window.scrollBy for mouse drag or deliberate horizontal swipe.
+          if (e.pointerType === 'mouse') {
+            stageEl.setAttribute('data-drag', 'true');
+            window.scrollBy({
+              top: -(dy * 2.2 + dx * 1.4),
+              left: 0,
+              behavior: 'instant' as ScrollBehavior,
+            });
+          } else if (Math.abs(dx) > Math.abs(dy) * 1.35) {
+            window.scrollBy({
+              top: -(dx * 1.5),
+              left: 0,
+              behavior: 'instant' as ScrollBehavior,
+            });
+          }
         }
       }
     };
@@ -1696,6 +1707,27 @@ export function VortexShowcase({
                 </div>
               </div>
             </nav>
+
+            {/* Mobile & Tablet compact chapter jump bar (<= 1080px) */}
+            <div
+              className="vx-mobile-tabs no-scrollbar"
+              role="group"
+              aria-label="Jump to showcase chapter"
+            >
+              {sectionTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className="vx-mobile-tab"
+                  data-active={currentCampaign.section === tab.id ? 'true' : 'false'}
+                  onClick={() =>
+                    scrollToCard(VORTEX_SECTION_STARTS[tab.id], 'smooth')
+                  }
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
           </header>
 
           {/* 3. Caption Block (bottom left) */}
@@ -1746,10 +1778,47 @@ export function VortexShowcase({
                       style={{backgroundColor: c.color}}
                       aria-hidden="true"
                     />
-                    <span>{c.brand}</span>
+                    <span className="vx-title-text">{c.brand}</span>
                   </h2>
                 );
               })}
+            </div>
+
+            {/* Mobile thumb-friendly card open & step controls */}
+            <div className="vx-mobile-controls">
+              <button
+                type="button"
+                className="vx-mobile-open-btn"
+                onClick={() => openCase(currentIdx)}
+              >
+                <span>Explore Card</span>
+                <span aria-hidden="true">↗</span>
+              </button>
+              <div className="vx-mobile-step-group">
+                <button
+                  type="button"
+                  className="vx-mobile-step-btn"
+                  aria-label="Previous card"
+                  onClick={() =>
+                    scrollToCard(Math.max(0, currentIdx - 1), 'smooth')
+                  }
+                >
+                  ‹
+                </button>
+                <button
+                  type="button"
+                  className="vx-mobile-step-btn"
+                  aria-label="Next card"
+                  onClick={() =>
+                    scrollToCard(
+                      Math.min(CARD_COUNT - 1, currentIdx + 1),
+                      'smooth',
+                    )
+                  }
+                >
+                  ›
+                </button>
+              </div>
             </div>
           </div>
 
@@ -1813,7 +1882,7 @@ export function VortexShowcase({
               }}
             >
               <span className="vx-slot-hint">
-                <span>Click card for full details</span>
+                <span>Open full details</span>
                 <span aria-hidden="true">↗</span>
               </span>
             </div>
@@ -2035,7 +2104,14 @@ export function VortexShowcase({
                   data-curr={i === currentIdx ? 'true' : 'false'}
                   style={{'--i': i} as React.CSSProperties}
                   tabIndex={indexOpen ? 0 : -1}
-                  onMouseEnter={() => scrollToCard(i, 'smooth')}
+                  onMouseEnter={() => {
+                    if (
+                      window.matchMedia('(hover: hover) and (pointer: fine)')
+                        .matches
+                    ) {
+                      scrollToCard(i, 'smooth');
+                    }
+                  }}
                   onFocus={() => scrollToCard(i, 'smooth')}
                   onClick={() => openCase(i)}
                 >
