@@ -61,8 +61,8 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
 
   return (
     <main className="sticky top-0 z-[1] min-h-[100svh] h-[100svh] flex flex-col justify-between pt-[max(4.75rem,env(safe-area-inset-top))] sm:pt-28 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:pb-10 px-4 sm:px-8 lg:px-12 overflow-hidden">
-      {/* Upper spacer + Reference-style centered monumental portrait display */}
-      <div className="flex-1 flex flex-col items-center justify-center relative w-full max-w-6xl mx-auto min-h-0">
+      {/* Upper spacer + Reference-style centered monumental portrait display (positioned at lower chest on mobile to keep face clear) */}
+      <div className="flex-1 flex flex-col items-center justify-end pb-4 sm:pb-0 sm:justify-center relative w-full max-w-6xl mx-auto min-h-0">
         {/* Eyebrow: "Hi, I am" positioned cleanly on the upper-left like the reference */}
         <div className="w-full max-w-4xl flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-1 sm:mb-2 px-0.5 sm:px-6">
           <p
