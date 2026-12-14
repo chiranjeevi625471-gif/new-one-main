@@ -27,6 +27,7 @@ interface HeroProps {
 export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
   const {displayed, done} = useTypewriter(message, 34, startDelay);
   const [controlsVisible, setControlsVisible] = useState(false);
+  const [introSettled, setIntroSettled] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const prefersReducedMotion = useReducedMotion();
 
@@ -34,7 +35,11 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
 
   useEffect(() => {
     const timer = window.setTimeout(() => setControlsVisible(true), 420);
-    return () => window.clearTimeout(timer);
+    const settleTimer = window.setTimeout(() => setIntroSettled(true), 1550);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(settleTimer);
+    };
   }, []);
 
   const renderInteractiveLine = (chars: string[], lineKey: string) => {
@@ -49,7 +54,9 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
       return (
         <span
           key={key}
-          className="inline-block overflow-hidden align-bottom py-[0.04em]"
+          className={`inline-block align-bottom py-[0.04em] ${
+            introSettled || prefersReducedMotion ? '' : 'overflow-hidden'
+          }`}
           style={{perspective: 720}}
         >
           <motion.span
@@ -61,7 +68,6 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
                     opacity: 0,
                     rotateX: 52,
                     scale: 1.14,
-                    filter: 'blur(8px)',
                   }
             }
             animate={{
@@ -69,7 +75,6 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
               opacity: 1,
               rotateX: 0,
               scale: 1,
-              filter: 'blur(0px)',
             }}
             transition={{
               duration: prefersReducedMotion ? 0 : 0.92,
@@ -116,12 +121,8 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
       <div className="flex-1 flex flex-col items-center justify-end pb-4 sm:pb-0 sm:justify-center relative w-full max-w-6xl mx-auto min-h-0">
         {/* Eyebrow: "Hi, I am" positioned cleanly on the upper-left like the reference */}
         <motion.div
-          initial={
-            prefersReducedMotion
-              ? false
-              : {opacity: 0, y: 14, filter: 'blur(6px)'}
-          }
-          animate={{opacity: 1, y: 0, filter: 'blur(0px)'}}
+          initial={prefersReducedMotion ? false : {opacity: 0, y: 14}}
+          animate={{opacity: 1, y: 0}}
           transition={{
             duration: prefersReducedMotion ? 0 : 0.9,
             delay: prefersReducedMotion ? 0 : 0.08,
@@ -131,9 +132,7 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
         >
           <p
             className={`text-[14px] sm:text-[18px] font-medium tracking-[-0.01em] transition-colors duration-300 ${
-              isLight
-                ? 'text-[#d01c35]'
-                : 'text-[#ffd5ce] drop-shadow-[0_2px_10px_rgba(0,0,0,0.5)]'
+              isLight ? 'text-[#d01c35]' : 'text-[#ffd5ce]'
             }`}
           >
             Hi, I am
@@ -149,7 +148,7 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
 
         {/* Monumental single-line display name with cinematic intro pull-back + living drift (both mobile & desktop) */}
         <div
-          className={`w-full max-w-full overflow-hidden flex flex-col items-center ${
+          className={`w-full max-w-full flex flex-col items-center ${
             prefersReducedMotion ? '' : 'hero-title-drift'
           }`}
         >
@@ -168,9 +167,7 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
               ease: CINEMA_EASE,
             }}
             className={`w-full max-w-full font-heading font-normal uppercase text-center whitespace-nowrap select-none leading-[0.94] transition-colors duration-300 ${
-              isLight
-                ? 'text-[#151112] drop-shadow-[0_10px_36px_rgba(245,243,242,0.75)]'
-                : 'text-[#f5f3f2] drop-shadow-[0_14px_44px_rgba(0,0,0,0.6)]'
+              isLight ? 'text-[#151112]' : 'text-[#f5f3f2]'
             }`}
             style={{
               fontSize: 'clamp(27px, 9.4vw, 154px)',
