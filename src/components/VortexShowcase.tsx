@@ -771,9 +771,11 @@ export function VortexShowcase({
       }
       tex.colorSpace = THREE.NoColorSpace;
       tex.anisotropy = maxAniso;
-      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
-      tex.generateMipmaps = true;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.generateMipmaps = false;
       tex.needsUpdate = true;
       personMat.uniforms.uPortrait.value = tex;
       personMat.uniforms.uReady.value = 1;

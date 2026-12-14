@@ -1,5 +1,6 @@
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import * as THREE from 'three';
+import portraitPoseUrl from '../assets/portrait-pose.png';
 
 const VIDEO_SRC =
   'https://res.cloudinary.com/vswjy5nm/video/upload/Person_turning_head_left_right_9fb81dc6_1080p_1.mp4';
@@ -29,11 +30,13 @@ const HERO_BG_VERT = /* glsl */ `
 const HERO_BG_FRAG = /* glsl */ `
   precision highp float;
   uniform sampler2D uVideo;
+  uniform sampler2D uPortrait;
   uniform vec2 uViewport;
   uniform vec2 uVideoSize;
   uniform vec2 uLook;
   uniform float uLight;
   uniform float uReady;
+  uniform float uPortraitReady;
 
   varying vec2 vUv;
 
@@ -42,7 +45,10 @@ const HERO_BG_FRAG = /* glsl */ `
     float vidAspect = uVideoSize.x / max(uVideoSize.y, 1.0);
 
     // Rich cinematic studio backdrop matching the reference composition in our crimson palette
-    vec2 center = vec2(0.56 + uLook.x * 0.015, 0.46 + uLook.y * 0.01);
+    vec2 center = vec2(
+      (vpAspect < 0.85 ? 0.50 : 0.56) + uLook.x * 0.015,
+      (vpAspect < 0.85 ? 0.50 : 0.46) + uLook.y * 0.01
+    );
     vec2 dp = (vUv - center) * vec2(vpAspect, 1.0);
     float r = length(dp);
 
@@ -65,9 +71,35 @@ const HERO_BG_FRAG = /* glsl */ `
     vec3 lightStudio = mix(lightBase, lightGlow, radialGlow * 0.48 * bottomShadow);
 
     vec3 studioBg = mix(darkStudio, lightStudio, uLight);
+    vec3 baseCol = mix(darkBase, lightBase, uLight);
+    float baseFade = smoothstep(0.0, 0.22, vUv.y);
 
-    if (uReady < 0.5) {
-      gl_FragColor = vec4(studioBg, 1.0);
+    // Static cutout portrait layer (renders immediately on mobile/iOS & while video buffers on desktop)
+    vec3 portraitComposite = studioBg;
+    if (uPortraitReady > 0.5) {
+      float imgAspect = 842.0 / 867.0;
+      float hFrac = vpAspect < 0.72 ? 0.68 : (vpAspect < 0.95 ? 0.76 : 0.88);
+      float wFrac = (hFrac * imgAspect) / max(vpAspect, 0.25);
+      float yBottom = vpAspect < 0.72 ? 0.16 : (vpAspect < 0.95 ? 0.11 : 0.04);
+      float xCenter = vpAspect < 0.85 ? 0.50 : 0.52;
+
+      vec2 pUv = vec2(
+        (vUv.x - (xCenter - uLook.x * 0.014)) / wFrac + 0.5,
+        (vUv.y - (yBottom - uLook.y * 0.008)) / hFrac
+      );
+
+      if (pUv.x >= 0.0 && pUv.x <= 1.0 && pUv.y >= 0.0 && pUv.y <= 1.0) {
+        vec4 pTex = texture2D(uPortrait, pUv);
+        float torsoFade = smoothstep(0.0, 0.26, pUv.y);
+        float pAlpha = pTex.a * torsoFade;
+        vec3 pCol = mix(baseCol, pTex.rgb, smoothstep(0.0, 0.30, pUv.y));
+        portraitComposite = mix(studioBg, pCol, pAlpha);
+      }
+      portraitComposite = mix(baseCol, portraitComposite, mix(0.28, 1.0, baseFade));
+    }
+
+    if (uReady < 0.001) {
+      gl_FragColor = vec4(portraitComposite, 1.0);
       return;
     }
 
@@ -85,29 +117,27 @@ const HERO_BG_FRAG = /* glsl */ `
       1.0 - (1.0 - vUv.y) * scaleY - uLook.y * 0.008
     );
 
-    if (vidUv.x < 0.0 || vidUv.x > 1.0 || vidUv.y < 0.0 || vidUv.y > 1.0) {
-      gl_FragColor = vec4(studioBg, 1.0);
-      return;
+    vec3 videoComposite = studioBg;
+    if (vidUv.x >= 0.0 && vidUv.x <= 1.0 && vidUv.y >= 0.0 && vidUv.y <= 1.0) {
+      // Mask out 4-point star watermark in bottom-right of 1920x1080 source
+      bool inWatermark = (vidUv.x > 0.865 && vidUv.y < 0.235);
+      vec4 tex = texture2D(uVideo, vidUv);
+      float redExcess = tex.r - max(tex.g, tex.b);
+
+      // Clean studio red chroma-key preserving warm orange skin tones
+      float isRedBg = smoothstep(0.47, 0.61, redExcess) * (1.0 - smoothstep(0.28, 0.42, tex.g));
+      float personMask = inWatermark ? 0.0 : (1.0 - isRedBg);
+
+      vec3 personCol = tex.rgb;
+      float edgeBand = smoothstep(0.05, 0.68, personMask) * (1.0 - smoothstep(0.68, 0.98, personMask));
+      float spill = clamp((redExcess - 0.16) * 1.4, 0.0, 1.0);
+      personCol.r = max(0.0, personCol.r - spill * edgeBand * 0.28);
+
+      videoComposite = mix(studioBg, personCol, personMask);
     }
+    videoComposite = mix(baseCol, videoComposite, mix(0.28, 1.0, baseFade));
 
-    // Mask out 4-point star watermark in bottom-right of 1920x1080 source
-    bool inWatermark = (vidUv.x > 0.865 && vidUv.y < 0.235);
-    vec4 tex = texture2D(uVideo, vidUv);
-    float redExcess = tex.r - max(tex.g, tex.b);
-
-    // Clean studio red chroma-key preserving warm orange skin tones
-    float isRedBg = smoothstep(0.47, 0.61, redExcess) * (1.0 - smoothstep(0.28, 0.42, tex.g));
-    float personMask = inWatermark ? 0.0 : (1.0 - isRedBg);
-
-    vec3 personCol = tex.rgb;
-    float edgeBand = smoothstep(0.05, 0.68, personMask) * (1.0 - smoothstep(0.68, 0.98, personMask));
-    float spill = clamp((redExcess - 0.16) * 1.4, 0.0, 1.0);
-    personCol.r = max(0.0, personCol.r - spill * edgeBand * 0.28);
-
-    float baseFade = smoothstep(0.0, 0.22, vUv.y);
-    vec3 finalCol = mix(studioBg, personCol, personMask);
-    finalCol = mix(mix(darkBase, lightBase, uLight), finalCol, mix(0.28, 1.0, baseFade));
-
+    vec3 finalCol = mix(portraitComposite, videoComposite, clamp(uReady, 0.0, 1.0));
     gl_FragColor = vec4(finalCol, 1.0);
   }
 `;
@@ -121,6 +151,7 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
   const isSeekingRef = useRef<boolean>(false);
   const targetLookRef = useRef<{x: number; y: number}>({x: 0, y: 0});
   const themeRef = useRef<'dark' | 'light'>(theme);
+  const [webglFailed, setWebglFailed] = useState(false);
 
   useEffect(() => {
     themeRef.current = theme;
@@ -132,6 +163,10 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
     const video = videoRef.current;
     if (!container || !video) return;
 
+    const isCoarsePointer = window.matchMedia(
+      '(hover: none), (pointer: coarse)',
+    ).matches;
+
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
@@ -140,6 +175,7 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
         powerPreference: 'high-performance',
       });
     } catch {
+      setWebglFailed(true);
       return;
     }
 
@@ -157,6 +193,8 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
     videoTexture.magFilter = THREE.LinearFilter;
     videoTexture.generateMipmaps = false;
 
+    let disposed = false;
+
     const geo = new THREE.BufferGeometry();
     geo.setAttribute(
       'position',
@@ -166,6 +204,22 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
       ),
     );
 
+    const textureLoader = new THREE.TextureLoader();
+    const portraitTexture = textureLoader.load(portraitPoseUrl, (tex) => {
+      if (disposed) {
+        tex.dispose();
+        return;
+      }
+      tex.colorSpace = THREE.NoColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.wrapS = THREE.ClampToEdgeWrapping;
+      tex.wrapT = THREE.ClampToEdgeWrapping;
+      tex.generateMipmaps = false;
+      tex.needsUpdate = true;
+      mat.uniforms.uPortraitReady.value = 1;
+    });
+
     const mat = new THREE.ShaderMaterial({
       vertexShader: HERO_BG_VERT,
       fragmentShader: HERO_BG_FRAG,
@@ -173,13 +227,15 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
       depthWrite: false,
       uniforms: {
         uVideo: {value: videoTexture},
+        uPortrait: {value: portraitTexture},
         uViewport: {
           value: new THREE.Vector2(window.innerWidth, window.innerHeight),
         },
         uVideoSize: {value: new THREE.Vector2(1920, 1080)},
         uLook: {value: new THREE.Vector2(0, 0)},
         uLight: {value: themeRef.current === 'light' ? 1 : 0},
-        uReady: {value: video.readyState >= 2 ? 1 : 0},
+        uReady: {value: 0},
+        uPortraitReady: {value: 0},
       },
     });
 
@@ -197,10 +253,24 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
     resize();
     window.addEventListener('resize', resize, {passive: true});
 
+    // On desktop fine pointers, prime the video so frame 0 decodes promptly even on Safari
+    if (!isCoarsePointer) {
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            video.pause();
+          })
+          .catch(() => {
+            // If autoplay is blocked, portrait-pose.png remains cleanly displayed
+          });
+      }
+    }
+
     let rafId = 0;
     let rvfcId: number | undefined;
-    let disposed = false;
     let lightVal = themeRef.current === 'light' ? 1 : 0;
+    let videoBlend = 0;
     let lookX = 0;
     let lookY = 0;
     let lastTime = performance.now();
@@ -222,7 +292,9 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
         scheduleVideoFrame();
       });
     };
-    scheduleVideoFrame();
+    if (!isCoarsePointer) {
+      scheduleVideoFrame();
+    }
 
     const renderLoop = (now: number) => {
       if (disposed) return;
@@ -245,14 +317,16 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
       lookY += (targetLookRef.current.y - lookY) * lookEase;
       mat.uniforms.uLook.value.set(lookX, lookY);
 
-      // Exponentially damped video timeline scrubbing (zero harsh jumps)
+      // On desktop fine pointers, crossfade to cursor-scrubbed video once decoded;
+      // on mobile/touch (coarse pointer), keep the razor-sharp cutout portrait visible instantaneously
       if (
+        !isCoarsePointer &&
         video.readyState >= 2 &&
+        video.videoWidth > 0 &&
         Number.isFinite(video.duration) &&
         video.duration > 0
       ) {
         mat.uniforms.uVideoSize.value.set(video.videoWidth, video.videoHeight);
-        mat.uniforms.uReady.value = 1;
 
         const dur = video.duration;
         const target = Math.max(0, Math.min(dur - 0.001, targetTimeRef.current));
@@ -276,6 +350,11 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
           lastUploadedTime = video.currentTime;
           uploadedFirst = true;
         }
+
+        if (uploadedFirst && videoBlend < 0.999) {
+          videoBlend += (1 - videoBlend) * (1 - Math.exp(-8 * dt));
+          mat.uniforms.uReady.value = videoBlend;
+        }
       }
 
       renderer.render(scene, camera);
@@ -293,6 +372,7 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
       geo.dispose();
       mat.dispose();
       videoTexture.dispose();
+      portraitTexture.dispose();
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
@@ -365,7 +445,30 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
       ref={containerRef}
       aria-hidden="true"
       className="fixed inset-0 z-0 overflow-hidden pointer-events-none"
+      style={
+        webglFailed
+          ? {
+              background:
+                theme === 'light'
+                  ? 'radial-gradient(circle at 50% 48%, #f8c6bc 0%, #f5f3f2 70%)'
+                  : 'radial-gradient(circle at 50% 48%, #dc1409 0%, #5c0a08 42%, #0d0809 78%)',
+            }
+          : undefined
+      }
     >
+      {webglFailed && (
+        <img
+          src={portraitPoseUrl}
+          alt=""
+          className="absolute left-1/2 bottom-[14%] -translate-x-1/2 h-[68svh] sm:h-[84svh] w-auto max-w-none object-contain select-none"
+          style={{
+            maskImage:
+              'linear-gradient(to top, transparent 0%, black 26%, black 100%)',
+            WebkitMaskImage:
+              'linear-gradient(to top, transparent 0%, black 26%, black 100%)',
+          }}
+        />
+      )}
       <video
         id="hero-scrub-video"
         ref={videoRef}
@@ -376,7 +479,7 @@ export function ScrubVideo({theme}: ScrubVideoProps) {
         preload="auto"
         onLoadedMetadata={handleLoadedMetadata}
         onSeeked={handleSeeked}
-        className="sr-only"
+        className="fixed bottom-0 right-0 w-4 h-4 opacity-[0.001] pointer-events-none"
       />
     </div>
   );

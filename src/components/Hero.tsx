@@ -67,7 +67,9 @@ export function Hero({theme, message, startDelay, onSelectPrompt}: HeroProps) {
         <div className="w-full max-w-4xl flex flex-wrap items-center justify-between gap-x-3 gap-y-1 mb-1 sm:mb-2 px-0.5 sm:px-6">
           <p
             className={`text-[14px] sm:text-[18px] font-medium tracking-[-0.01em] transition-colors duration-300 ${
-              isLight ? 'text-[#d01c35]' : 'text-[#ff5747]'
+              isLight
+                ? 'text-[#d01c35]'
+                : 'text-[#ffd5ce] drop-shadow-[0_2px_10px_rgba(0,0,0,0.5)]'
             }`}
           >
             Hi, I am
